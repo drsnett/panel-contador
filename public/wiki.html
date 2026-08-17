@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wiki / Documentación - Contador</title>
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    
+    <!-- Typography & Styles -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="index.css">
+    
+    <!-- Marked.js para Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="app-container" style="max-width: 1000px; margin: 2rem auto;">
+        <header class="app-header">
+            <div style="display:flex; align-items: center; gap: 1rem;">
+                <a href="/" class="btn btn-secondary" style="text-decoration:none;">⬅ Volver al Panel</a>
+                <h1 style="margin: 0;">Centro de Documentación</h1>
+            </div>
+        </header>
+
+        <!-- Contenedor Principal de la Wiki -->
+        <main class="card glass" style="margin-top: 2rem; padding: 2rem;">
+            <div id="wikiContent" class="wiki-content">
+                <p style="color: #94a3b8; text-align: center;">Cargando documento desde el servidor...</p>
+            </div>
+        </main>
+    </div>
+
+    <script src="wiki.js"></script>
+</body>
+</html>

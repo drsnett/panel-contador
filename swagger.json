@@ -1,0 +1,186 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "API de Consumo Eléctrico",
+    "version": "1.0.0",
+    "description": "Documentación de la API para el sistema de panel de consumo eléctrico."
+  },
+  "paths": {
+    "/api/configuracion": {
+      "get": {
+        "summary": "Obtener configuración actual",
+        "description": "Retorna el día de corte y las escalas de precio vigentes.",
+        "responses": {
+          "200": {
+            "description": "Configuración obtenida exitosamente",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "data": {
+                    "id": 1,
+                    "dia_corte": 1,
+                    "escalas": [
+                      { "min": 0, "max": 200, "precio": 6.17 },
+                      { "min": 201, "max": null, "precio": 8.71 }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Actualizar configuración",
+        "description": "Permite modificar el día de corte y las escalas de tarifas.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dia_corte": { "type": "integer", "example": 1 },
+                  "escalas": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "min": { "type": "integer" },
+                        "max": { "type": "integer", "nullable": true },
+                        "precio": { "type": "number" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Configuración actualizada" },
+          "400": { "description": "Faltan parámetros" }
+        }
+      }
+    },
+    "/api/lecturas": {
+      "get": {
+        "summary": "Obtener historial completo",
+        "description": "Retorna todas las lecturas registradas en el sistema.",
+        "responses": {
+          "200": { "description": "Lista de lecturas devuelta." }
+        }
+      }
+    },
+    "/api/lectura": {
+      "post": {
+        "summary": "Registrar nueva lectura",
+        "description": "Registra una nueva lectura acumulativa para una fecha específica. Recalcula automáticamente el consumo frente al día anterior.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fecha": { "type": "string", "example": "2026-04-03" },
+                  "lectura": { "type": "number", "example": 1950.5 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Lectura registrada" },
+          "400": { "description": "Fecha y lectura requeridos" }
+        }
+      }
+    },
+    "/api/lectura/{id}": {
+      "put": {
+        "summary": "Editar una lectura",
+        "description": "Sobrescribe el valor de la lectura y recalcula secuencialmente el historial para mantener la integridad del consumo.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lectura": { "type": "number", "example": 2000.1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Lectura editada" }
+        }
+      },
+      "delete": {
+        "summary": "Eliminar una lectura",
+        "description": "Elimina un registro de lectura y recalcula el consumo del día siguiente basándose en el día previo.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Lectura eliminada" }
+        }
+      }
+    },
+    "/api/resumen-ciclo": {
+      "get": {
+        "summary": "Obtener resumen (Costo y Consumo)",
+        "description": "Retorna el total consumido y el precio estimado. Puede basarse en el ciclo predeterminado o en fechas explícitas vía query string.",
+        "parameters": [
+          {
+            "name": "inicio",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date", "example": "2026-04-01" },
+            "description": "Format: YYYY-MM-DD"
+          },
+          {
+            "name": "fin",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date", "example": "2026-04-30" },
+            "description": "Format: YYYY-MM-DD"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen económico devuelto.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "data": {
+                    "fecha_inicio": "2026-04-01",
+                    "fecha_fin": "2026-04-30",
+                    "consumo_total": 55,
+                    "costo_estimado": "350.50"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

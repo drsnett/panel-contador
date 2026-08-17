@@ -1,0 +1,17 @@
+{
+  "name": "Panel de Consumo Eléctrico",
+  "short_name": "Consumo.E",
+  "description": "App para registrar y medir el consumo eléctrico por escalas.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "192x192 512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

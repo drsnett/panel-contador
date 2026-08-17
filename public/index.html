@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Consumo Eléctrico</title>
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="icon" type="image/png" href="icon.png">
+    
+    <!-- Modern Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="index.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        
+        <header class="app-header">
+            <h1>Consumo Eléctrico</h1>
+            <div style="display: flex; gap: 8px;">
+                <a href="/wiki.html" class="btn btn-secondary" style="text-decoration: none; padding: 4px 12px; font-size: 0.9rem;">📑 Wiki / PRD</a>
+                <a href="/api-docs" target="_blank" class="btn btn-secondary" style="text-decoration: none; padding: 4px 12px; font-size: 0.9rem;">📚 Docs API</a>
+                <button class="btn btn-config" id="btnOpenConfig">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Filtros de Reporte -->
+        <section class="filters-section card glass">
+            <div class="filters-container">
+                <button class="btn btn-secondary" id="btnFilterCiclo">Ciclo Actual</button>
+                <button class="btn btn-secondary" id="btnFilterMes">Mes Actual</button>
+                <div class="date-range">
+                    <input type="date" id="filterInicio">
+                    <span>-</span>
+                    <input type="date" id="filterFin">
+                    <button class="btn btn-primary" id="btnApplyFilter">Aplicar</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Resumen del Ciclo -->
+        <section class="summary-cards">
+            <div class="card glass">
+                <h3>Consumo del Ciclo</h3>
+                <div class="metric">
+                    <span id="txtConsumoTotal">0</span> <small>kWh</small>
+                </div>
+                <div class="card-footer">
+                    Ciclo: <span id="txtRangoCiclo">-- / --</span>
+                </div>
+            </div>
+            
+            <div class="card glass accent">
+                <h3>Costo Estimado</h3>
+                <div class="metric">
+                    <small>$</small><span id="txtCostoEstimado">0.00</span>
+                </div>
+                <div class="card-footer">
+                    Total proyectado al corte
+                </div>
+            </div>
+        </section>
+
+        <!-- Registro y Gráfica -->
+        <section class="main-content">
+            <div class="card glass input-section">
+                <h3>Registrar Lectura</h3>
+                <form id="formLectura">
+                    <div class="form-group">
+                        <label for="inputFecha">Fecha</label>
+                        <input type="date" id="inputFecha" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="inputLectura">Lectura (kWh)</label>
+                        <input type="number" step="0.01" id="inputLectura" placeholder="Ej. 1950.5" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Guardar Lectura</button>
+                    <div id="msgLectura" class="msg"></div>
+                </form>
+            </div>
+
+            <div class="card glass chart-section">
+                <h3>Historial de Consumo Diario</h3>
+                <div class="chart-container">
+                    <canvas id="consumoChart"></canvas>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Tabla de lecturas -->
+        <section class="table-section">
+            <div class="card glass">
+                <h3>Últimas Lecturas</h3>
+                <div class="table-container">
+                    <table id="tableLecturas">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Lectura en Contador (kWh)</th>
+                                <th>Consumo Generado (kWh)</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Generado dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Modal de Configuración -->
+    <div id="modalConfig" class="modal">
+        <div class="modal-content glass">
+            <span class="close-btn" id="btnCloseConfig">&times;</span>
+            <h2>Configuración</h2>
+            <form id="formConfig">
+                <div class="form-group">
+                    <label for="inputDiaCorte">Día de corte de facturación (1-31)</label>
+                    <input type="number" id="inputDiaCorte" min="1" max="31" required>
+                </div>
+                <div class="form-group">
+                    <label>Escalas de Precio</label>
+                    <div id="escalasContainer">
+                        <!-- Generado dinámicamente -->
+                    </div>
+                    <button type="button" class="btn btn-secondary" id="btnAddEscala">+ Agregar Escala</button>
+                </div>
+                <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                <div id="msgConfig" class="msg"></div>
+            </form>
+            <hr style="border-color: rgba(255,255,255,0.1); margin: 20px 0;">
+            <h3 style="color: #ef4444; font-size: 1rem; margin-bottom: 12px;">Zona de Peligro</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button type="button" class="btn btn-danger" id="btnResetContador" style="background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); padding: 10px; border-radius: 8px; cursor: pointer; font-weight: 600;">🔄 Restablecer Contador</button>
+                <button type="button" class="btn btn-danger" id="btnResetTodo" style="background: rgba(239,68,68,0.3); color: #fff; border: 1px solid rgba(239,68,68,0.5); padding: 10px; border-radius: 8px; cursor: pointer; font-weight: 600;">⚠️ Restablecer Datos General</button>
+            </div>
+        </div>
+    </div>
+    </div>
+
+    <!-- Modal de Edición de Lectura -->
+    <div id="modalEdit" class="modal">
+        <div class="modal-content glass">
+            <span class="close-btn" id="btnCloseEdit">&times;</span>
+            <h2>Editar Lectura</h2>
+            <form id="formEdit">
+                <input type="hidden" id="editId">
+                <div class="form-group">
+                    <label>Fecha: <span id="editFechaStr" style="color: var(--text-color); font-weight: bold;"></span></label>
+                </div>
+                <div class="form-group">
+                    <label for="editLectura">Lectura (kWh)</label>
+                    <input type="number" step="0.01" id="editLectura" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                <div id="msgEdit" class="msg"></div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

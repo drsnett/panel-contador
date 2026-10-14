@@ -269,6 +269,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const resR = await fetch('/api/resumen-ciclo' + q, { cache: 'no-store' });
             const jsonR = await resR.json();
             if (jsonR.status === 'ok') {
+                hideApiError();
                 const f = jsonR.data;
                 txtConsumoTotal.textContent = Number(f.consumo_total).toFixed(1);
                 txtCostoEstimado.textContent = f.costo_estimado;
@@ -287,8 +288,30 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateChart(globalLecturas, f.fecha_inicio, f.fecha_fin);
                 }
             }
-        } catch (err) { console.error('Error fetching data:', err); }
+        } catch (err) {
+            console.error('Error fetching data:', err);
+            showApiError('No se pudo conectar con el servidor. Verifica tu conexión e intenta de nuevo.');
+        }
     }
+
+    function showApiError(msg) {
+        let banner = document.getElementById('api-error-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'api-error-banner';
+            banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#dc2626;color:#fff;text-align:center;padding:12px 16px;font-size:0.95rem;font-weight:600;';
+            banner.innerHTML = `<span id="api-error-msg"></span> <button onclick="document.getElementById(\'api-error-banner\').remove();refreshAllData();" style="margin-left:16px;background:#fff;color:#dc2626;border:none;padding:4px 12px;border-radius:6px;cursor:pointer;font-weight:700;">Reintentar</button>`;
+            document.body.prepend(banner);
+        }
+        document.getElementById('api-error-msg').textContent = msg;
+    }
+
+    function hideApiError() {
+        const b = document.getElementById('api-error-banner');
+        if (b) b.remove();
+    }
+
+    window.refreshAllData = refreshAllData;
 
     function updateTable(lecturas) {
         tableLecturasBody.innerHTML = '';
@@ -308,36 +331,39 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function addDays(dateStr, days) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d + days);
+        return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    }
+
+    function dateDiffDays(a, b) {
+        const [ay, am, ad] = a.split('-').map(Number);
+        const [by, bm, bd] = b.split('-').map(Number);
+        return Math.round((new Date(by, bm-1, bd) - new Date(ay, am-1, ad)) / 86400000);
+    }
+
     function updateChart(lecturas, fInicioStr, fFinStr) {
-        // ... (resto sin cambios, no necesito cambiar start/end ya que solo quiero anexar al final)
-        const labels = Array.from({length: 31}, (_, i) => i + 1); // Días 1 a 31
-        const dataMesActual = Array(31).fill(null);
-        const dataMesPrevio = Array(31).fill(null);
-
-        const fechaBaseInicio = new Date(fInicioStr + "T00:00:00");
         const ctx = document.getElementById('consumoChart').getContext('2d');
+        const cicloDias = dateDiffDays(fInicioStr, fFinStr) + 1;
 
-        const dFin = new Date(fFinStr + "T00:00:00");
-        const targetMes = dFin.getMonth();
-        const targetAnio = dFin.getFullYear();
-        
-        let prevMes = targetMes - 1;
-        let prevAnio = targetAnio;
-        if(prevMes < 0) { prevMes = 11; prevAnio--; }
+        const labels = [];
+        const dataCicloActual = [];
+        const dataCicloPrevio = [];
 
-        lecturas.forEach(l => {
-            const d = new Date(l.fecha + "T00:00:00");
-            const diaV = d.getDate();
-            if (d.getMonth() === targetMes && d.getFullYear() === targetAnio) {
-                dataMesActual[diaV - 1] = l.consumo;
-            } else if (d.getMonth() === prevMes && d.getFullYear() === prevAnio) {
-                dataMesPrevio[diaV - 1] = l.consumo;
-            }
-        });
+        const leidoPorFecha = {};
+        lecturas.forEach(function(l) { leidoPorFecha[l.fecha] = Number(l.consumo); });
 
-        if (consumoChart) {
-            consumoChart.destroy();
+        for (var i = 0; i < cicloDias; i++) {
+            var fechaActual = addDays(fInicioStr, i);
+            var fechaPrevio = addDays(fInicioStr, i - cicloDias);
+
+            labels.push(fechaActual.slice(5));
+            dataCicloActual.push(leidoPorFecha.hasOwnProperty(fechaActual) ? leidoPorFecha[fechaActual] : null);
+            dataCicloPrevio.push(leidoPorFecha.hasOwnProperty(fechaPrevio) ? leidoPorFecha[fechaPrevio] : null);
         }
+
+        if (consumoChart) consumoChart.destroy();
 
         let gradientActual = ctx.createLinearGradient(0, 0, 0, 400);
         gradientActual.addColorStop(0, 'rgba(59, 130, 246, 0.5)');
@@ -350,11 +376,11 @@ document.addEventListener('DOMContentLoaded', () => {
         consumoChart = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: labels,
+                labels,
                 datasets: [
                     {
-                        label: 'Mes Analizado',
-                        data: dataMesActual,
+                        label: 'Ciclo Actual',
+                        data: dataCicloActual,
                         fill: true,
                         backgroundColor: gradientActual,
                         borderColor: '#3b82f6',
@@ -366,8 +392,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         spanGaps: true
                     },
                     {
-                        label: 'Mes Anterior (Mismo Día)',
-                        data: dataMesPrevio,
+                        label: 'Ciclo Anterior',
+                        data: dataCicloPrevio,
                         fill: true,
                         backgroundColor: gradientPrevio,
                         borderColor: '#94a3b8',
@@ -382,10 +408,7 @@ document.addEventListener('DOMContentLoaded', () => {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                interaction: {
-                    mode: 'index',
-                    intersect: false,
-                },
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: { labels: { color: '#94a3b8' } },
                     tooltip: {
@@ -398,9 +421,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 scales: {
                     x: {
-                        ticks: { color: '#94a3b8' },
+                        ticks: { color: '#94a3b8', maxRotation: 45 },
                         grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        title: { display: true, text: 'Día del Mes', color: '#64748b' }
+                        title: { display: true, text: 'Fecha', color: '#64748b' }
                     },
                     y: {
                         ticks: { color: '#94a3b8' },
@@ -413,12 +436,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then((registrations) => {
-            registrations.forEach((r) => r.unregister());
+        navigator.serviceWorker.register('/sw.js').then(reg => {
+            // Comprobar versión del servidor para forzar update del SW
+            fetch('/version.json', { cache: 'no-store' })
+                .then(r => r.json())
+                .then(({ version }) => {
+                    const stored = localStorage.getItem('app_version');
+                    if (stored && stored !== version) {
+                        // Nueva versión detectada: limpiar caches y recargar
+                        caches.keys().then(names => Promise.all(names.map(n => caches.delete(n))));
+                        if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                        localStorage.setItem('app_version', version);
+                        location.reload();
+                    } else {
+                        localStorage.setItem('app_version', version);
+                    }
+                })
+                .catch(() => {});
         });
-        caches.keys().then((names) => {
-            names.forEach((name) => caches.delete(name));
-        });
+        // Recargar cuando el SW nuevo toma control
+        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
     }
 
     window.addEventListener('click', (e) => {

@@ -9,20 +9,94 @@ const fs = require('fs');
 const app = express();
 const port = process.env.PORT || 3003;
 
+// Versión del build — se actualiza con cada deploy
+const APP_VERSION = Date.now().toString();
+
 app.use(cors());
 app.use(express.json());
-app.use((req, res, next) => {
-    const origWriteHead = res.writeHead;
-    res.writeHead = function(statusCode, ...rest) {
-        this.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-        this.setHeader('Pragma', 'no-cache');
-        this.removeHeader('ETag');
-        this.removeHeader('Last-Modified');
-        return origWriteHead.call(this, statusCode, ...rest);
-    };
+
+// API: nunca cachear
+app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     next();
 });
-app.use(express.static(path.join(__dirname, 'public')));
+
+// Endpoint de versión para que el SW pueda detectar cambios
+app.get('/version.json', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json({ version: APP_VERSION });
+});
+
+// index.html: servir dinámicamente con datos pre-renderizados y versión inyectada
+app.get('/', async (req, res) => {
+    const htmlPath = path.join(__dirname, 'public', 'index.html');
+    let html = fs.readFileSync(htmlPath, 'utf8');
+
+    // Pre-renderizar datos actuales del ciclo directamente en el HTML
+    try {
+        const config = await db.get('SELECT * FROM configuracion LIMIT 1');
+        if (config) {
+            const today = new Date();
+            const diaCorte = config.dia_corte;
+            const y = today.getFullYear(), m = today.getMonth(), d = today.getDate();
+            let dateInicio, dateFin;
+            if (d >= diaCorte) {
+                dateInicio = new Date(y, m, diaCorte);
+                dateFin = new Date(y, m + 1, diaCorte - 1);
+            } else {
+                dateInicio = new Date(y, m - 1, diaCorte);
+                dateFin = new Date(y, m, diaCorte - 1);
+            }
+            const fmt = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+            const fIni = fmt(dateInicio), fFin = fmt(dateFin);
+
+            const startRow = await db.get('SELECT lectura FROM lecturas WHERE fecha <= ? ORDER BY fecha DESC LIMIT 1', [fIni]);
+            const endRow = await db.get('SELECT lectura FROM lecturas WHERE fecha <= ? ORDER BY fecha DESC LIMIT 1', [fFin]);
+            let consumo = (startRow && endRow) ? Math.max(0, endRow.lectura - startRow.lectura) : 0;
+
+            const escalas = JSON.parse(config.escalas);
+            let costo = 0, resto = consumo;
+            for (const e of escalas) {
+                if (resto <= 0) break;
+                const tam = e.max !== null ? (e.min === 0 ? e.max : e.max - e.min + 1) : Infinity;
+                const uso = Math.min(resto, tam);
+                costo += uso * e.precio;
+                resto -= uso;
+            }
+
+            html = html
+                .replace(/>0<\/span>(\s*<small>kWh<\/small>)/, `>${consumo.toFixed(1)}</span>$1`)
+                .replace(/<span id="txtCostoEstimado">0\.00<\/span>/, `<span id="txtCostoEstimado">${costo.toFixed(2)}</span>`)
+                .replace(/<span id="txtRangoCiclo">-- \/ --<\/span>/, `<span id="txtRangoCiclo">${fIni} al ${fFin}</span>`);
+        }
+    } catch(e) { /* Si falla el pre-render, el JS del cliente lo actualizará */ }
+
+    // Inyectar versión y anti-cache en assets críticos
+    html = html
+        .replace(/app\.js\?v=[^"']+/, `app.js?v=${APP_VERSION}`)
+        .replace(/index\.css\?v=[^"']+/, `index.css?v=${APP_VERSION}`)
+        .replace(/<\/head>/, `<script>window.APP_VERSION='${APP_VERSION}';</script></head>`);
+
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Surrogate-Control', 'no-store');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.send(html);
+});
+
+// Archivos estáticos JS/CSS: cachear solo 1 hora (se invalidan con ?v= en cada deploy)
+// index:false para que GET / lo maneje el route handler dinámico de arriba
+app.use(express.static(path.join(__dirname, 'public'), {
+    index: false,
+    setHeaders(res, filePath) {
+        if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-store');
+        } else if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+    }
+}));
 
 // -----------------------------------------
 // RUTAS API
